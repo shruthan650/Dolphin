@@ -97,4 +97,31 @@ class ProjectIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.status").value(404));
         mvc.perform(auth(delete("/api/projects/does-not-exist"), student)).andExpect(status().isNotFound());
     }
+
+    @Test
+    void rejectsDangerousUrlSchemesAndPreservesPlainTextPayloads() throws Exception {
+        Account student = registerStudent();
+        String classId = classIdFor(student);
+
+        mvc.perform(auth(withJson(post("/api/projects"), Map.of(
+                        "title", "Bad URL Project",
+                        "description", "Testing URL validation",
+                        "githubUrl", "javascript:alert(1)",
+                        "liveUrl", "https://example.com",
+                        "technologies", java.util.List.of("Java"),
+                        "classId", classId)), student))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.githubUrl").exists());
+
+        mvc.perform(auth(withJson(post("/api/projects"), Map.of(
+                        "title", "<script>alert(1)</script>",
+                        "description", "<img src=x onerror=alert(1)>",
+                        "githubUrl", "https://github.com/octocat/repo",
+                        "liveUrl", "https://example.com",
+                        "technologies", java.util.List.of("React"),
+                        "classId", classId)), student))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value("<script>alert(1)</script>"))
+                .andExpect(jsonPath("$.description").value("<img src=x onerror=alert(1)>"));
+    }
 }

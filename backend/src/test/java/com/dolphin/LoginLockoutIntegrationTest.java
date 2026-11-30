@@ -219,4 +219,13 @@ class LoginLockoutIntegrationTest extends IntegrationTestSupport {
                         }))
                 .andExpect(status().isTooManyRequests());
     }
+
+    @Test
+    void missingClientIpStillEnforcesRateLimit() throws Exception {
+        String email = uniqueEmail("missing-ip");
+        for (int i = 0; i < ACCOUNT_IP_LIMIT; i++) {
+            attemptFrom(email, WRONG, "").andExpect(status().isUnauthorized());
+        }
+        attemptFrom(email, WRONG, "").andExpect(status().isTooManyRequests());
+    }
 }

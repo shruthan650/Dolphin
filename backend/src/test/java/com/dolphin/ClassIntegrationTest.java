@@ -188,4 +188,32 @@ class ClassIntegrationTest extends IntegrationTestSupport {
                         }))
                 .andExpect(status().isTooManyRequests());
     }
+
+    @Test
+    void concurrentDuplicateClassJoinsAreHandledAtomically() throws Exception {
+        JsonNode created = createClass(createTeacher());
+        Account student = registerStudent();
+        String code = created.get("classCode").asText();
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
+        try {
+            java.util.List<java.util.concurrent.Callable<Integer>> tasks = new java.util.ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                tasks.add(() -> mvc.perform(auth(post("/api/classes/join/" + code), student)
+                                .with(request -> {
+                                    request.setRemoteAddr("concurrent-join-" + student.id());
+                                    return request;
+                                }))
+                        .andReturn().getResponse().getStatus());
+            }
+            java.util.List<Integer> statuses = new java.util.ArrayList<>();
+            for (java.util.concurrent.Future<Integer> f : pool.invokeAll(tasks)) {
+                statuses.add(f.get());
+            }
+            org.assertj.core.api.Assertions.assertThat(statuses.stream().filter(s -> s == 200).count()).isEqualTo(1);
+            org.assertj.core.api.Assertions.assertThat(statuses.stream().filter(s -> s == 409).count()).isEqualTo(3);
+        } finally {
+            pool.shutdown();
+        }
+    }
 }
