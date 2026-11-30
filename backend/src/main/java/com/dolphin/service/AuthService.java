@@ -18,10 +18,12 @@ import com.dolphin.validation.EmailAddress;
 import com.dolphin.security.JwtService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -37,20 +39,29 @@ public class AuthService {
     private final JwtService jwtService;
     private final Clock clock;
     private final LoginRateLimiter loginRateLimiter;
+    private final int maxFailedAttempts;
+    private final Duration lockoutDuration;
     /** Used to keep login timing similar whether or not the email exists. */
     private final String dummyHash;
 
     public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
-            Clock clock, LoginRateLimiter loginRateLimiter) {
+            Clock clock, LoginRateLimiter loginRateLimiter,
+            @Value("${login.lockout.max-attempts:5}") int maxFailedAttempts,
+            @Value("${login.lockout.duration:15m}") Duration lockoutDuration) {
+        if (maxFailedAttempts < 1 || lockoutDuration.isZero() || lockoutDuration.isNegative()) {
+            throw new IllegalArgumentException("Login lockout configuration must use positive values");
+        }
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.clock = clock;
         this.loginRateLimiter = loginRateLimiter;
+        this.maxFailedAttempts = maxFailedAttempts;
+        this.lockoutDuration = lockoutDuration;
         this.dummyHash = passwordEncoder.encode("dolphin-dummy-password");
     }
 
-    /** Uses shared IP and account/IP throttles. Forwarded IP headers are deliberately ignored. */
+    /** Uses shared IP, account/IP throttles, and per-account lockout. Forwarded IP headers are deliberately ignored. */
     public LoginResponse login(LoginRequest request, String remoteAddress) {
         if (!EmailAddress.isValid(request.email())) {
             throw new BadRequestException("Email must be valid");
@@ -67,7 +78,15 @@ public class AuthService {
             throw new UnauthorizedException(INVALID_CREDENTIALS);
         }
         User user = found.get();
+        Instant now = clock.instant();
+        // Check account lockout before password verification so locked accounts cannot be probed.
+        if (user.isLockedAt(now)) {
+            passwordEncoder.matches(request.password(), dummyHash);
+            log.warn("Authentication denied for locked account");
+            throw new UnauthorizedException(INVALID_CREDENTIALS);
+        }
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            userRepository.recordFailedLogin(user.getId(), now, maxFailedAttempts, now.plus(lockoutDuration));
             log.warn("Authentication failed");
             throw new UnauthorizedException(INVALID_CREDENTIALS);
         }
@@ -75,7 +94,6 @@ public class AuthService {
             log.warn("Authentication denied for inactive account");
             throw new UnauthorizedException(INVALID_CREDENTIALS);
         }
-        Instant now = clock.instant();
         userRepository.resetFailedLogins(user.getId(), now);
         loginRateLimiter.resetAccountIp(email, remoteAddress);
         log.info("User authenticated successfully");

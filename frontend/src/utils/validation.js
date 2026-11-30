@@ -18,6 +18,19 @@ export const isEmail = (value) => {
 export const normalizeEmail = (value) => value.trim().toLowerCase();
 export const isHttpUrl = (value) => URL_RE.test(value.trim());
 
+/** Returns the trimmed URL only when it uses http(s); blocks javascript:/data: URIs. */
+export function safeHref(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Validates name/email/password/confirmPassword account forms. */
 export function validateAccount(values) {
   const errors = {};

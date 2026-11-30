@@ -6,6 +6,7 @@ import com.dolphin.repository.d1.D1Client.D1Statement;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -102,6 +103,35 @@ public class D1ClassRepository implements ClassRepository {
         }
         d1.batch(statements);
         return classEntity.copy();
+    }
+
+    @Override
+    public boolean enrollStudent(String classId, String studentId, Instant updatedAt) {
+        if (classId == null || studentId == null) {
+            return false;
+        }
+        boolean inserted = !d1.query("""
+                INSERT OR IGNORE INTO class_students (class_id, student_id, position)
+                SELECT id, ?, COALESCE((SELECT MAX(position) FROM class_students WHERE class_id = ?), -1) + 1
+                FROM classes WHERE id = ?
+                RETURNING student_id
+                """, studentId, classId, classId).isEmpty();
+        if (inserted) {
+            d1.execute("UPDATE classes SET updated_at = ? WHERE id = ?", updatedAt, classId);
+        }
+        return inserted;
+    }
+
+    @Override
+    public boolean recordClassJoinAttempt(String keyHash, Instant windowStart, Instant expiredBefore, int maxAttempts) {
+        d1.execute("DELETE FROM class_join_rate_limits WHERE window_start < ?", expiredBefore.toEpochMilli());
+        return !d1.query("""
+                INSERT INTO class_join_rate_limits (key_hash, window_start, attempts)
+                VALUES (?, ?, 1)
+                ON CONFLICT (key_hash, window_start) DO UPDATE SET attempts = attempts + 1
+                WHERE class_join_rate_limits.attempts < ?
+                RETURNING attempts
+                """, keyHash, windowStart.toEpochMilli(), maxAttempts).isEmpty();
     }
 
     @Override

@@ -5,6 +5,7 @@ import com.dolphin.repository.ClassRepository;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -18,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class InMemoryClassRepository implements ClassRepository {
 
     private final Map<String, ClassEntity> classes = new ConcurrentHashMap<>();
+    private final Map<RateLimitKey, Integer> joinAttempts = new ConcurrentHashMap<>();
 
     @Override
     public Optional<ClassEntity> findById(String id) {
@@ -70,6 +72,29 @@ public class InMemoryClassRepository implements ClassRepository {
     }
 
     @Override
+    public synchronized boolean enrollStudent(String classId, String studentId, Instant updatedAt) {
+        ClassEntity entity = classes.get(classId);
+        if (entity == null || !entity.getStudentIds().add(studentId)) {
+            return false;
+        }
+        entity.setUpdatedAt(updatedAt);
+        return true;
+    }
+
+    @Override
+    public synchronized boolean recordClassJoinAttempt(String keyHash, Instant windowStart, Instant expiredBefore,
+                                                         int maxAttempts) {
+        joinAttempts.keySet().removeIf(key -> key.windowStart().isBefore(expiredBefore));
+        RateLimitKey key = new RateLimitKey(keyHash, windowStart);
+        int attempts = joinAttempts.getOrDefault(key, 0);
+        if (attempts >= maxAttempts) {
+            return false;
+        }
+        joinAttempts.put(key, attempts + 1);
+        return true;
+    }
+
+    @Override
     public void deleteById(String id) {
         classes.remove(id);
     }
@@ -84,6 +109,9 @@ public class InMemoryClassRepository implements ClassRepository {
                 .sorted(Comparator.comparing(ClassEntity::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(ClassEntity::copy)
                 .toList();
+    }
+
+    private record RateLimitKey(String keyHash, Instant windowStart) {
     }
 
     private static String normalize(String code) {

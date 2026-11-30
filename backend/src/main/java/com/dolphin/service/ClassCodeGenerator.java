@@ -5,14 +5,14 @@ import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
 
-/** Generates unique, human-friendly class codes such as DOLPHIN-A8F2K. */
+/** Generates unique, human-friendly class codes such as DOLPHIN-A8F2K9P3. */
 @Component
 public class ClassCodeGenerator {
 
     /** No 0/O/1/I to avoid confusion when codes are read aloud or copied by hand. */
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final String PREFIX = "DOLPHIN-";
-    private static final int LENGTH = 5;
+    private static final int LENGTH = 8;
     private static final int MAX_ATTEMPTS = 50;
 
     private final SecureRandom random = new SecureRandom();

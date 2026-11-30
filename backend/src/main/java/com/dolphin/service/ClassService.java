@@ -9,6 +9,7 @@ import com.dolphin.dto.classdto.UpdateClassRequest;
 import com.dolphin.exception.ConflictException;
 import com.dolphin.exception.ForbiddenException;
 import com.dolphin.exception.ResourceNotFoundException;
+import com.dolphin.exception.TooManyAttemptsException;
 import com.dolphin.mapper.ClassMapper;
 import com.dolphin.model.ClassEntity;
 import com.dolphin.repository.ClassDataRepository;
@@ -18,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -26,20 +28,25 @@ import java.util.Map;
 public class ClassService {
 
     private static final Logger log = LoggerFactory.getLogger(ClassService.class);
+    private static final String INVALID_CLASS_CODE_MESSAGE = "Unable to join class with the provided code";
     private final ClassRepository classRepository;
     private final ClassDataRepository classDataRepository;
     private final UserRepository userRepository;
     private final ClassCodeGenerator classCodeGenerator;
     private final StudentProgressAssembler progressAssembler;
+    private final ClassJoinRateLimiter classJoinRateLimiter;
+    private final Clock clock;
 
     public ClassService(ClassRepository classRepository, ClassDataRepository classDataRepository,
             UserRepository userRepository, ClassCodeGenerator classCodeGenerator,
-            StudentProgressAssembler progressAssembler) {
+            StudentProgressAssembler progressAssembler, ClassJoinRateLimiter classJoinRateLimiter, Clock clock) {
         this.classRepository = classRepository;
         this.classDataRepository = classDataRepository;
         this.userRepository = userRepository;
         this.classCodeGenerator = classCodeGenerator;
         this.progressAssembler = progressAssembler;
+        this.classJoinRateLimiter = classJoinRateLimiter;
+        this.clock = clock;
     }
 
     /**
@@ -148,20 +155,28 @@ public class ClassService {
     }
 
     /**
-     * Synchronized so two concurrent joins cannot overwrite each other's enrolment.
+     * Rate-limited per student and source IP; enrollment is atomic in the repository so concurrent joins across
+     * instances cannot overwrite each other.
      */
-    public synchronized JoinClassResponse joinClass(String studentId, String classCode) {
+    public JoinClassResponse joinClass(String studentId, String classCode, String remoteAddress) {
+        if (!classJoinRateLimiter.allow(studentId, remoteAddress)) {
+            log.warn("Class join request throttled for student {}", studentId);
+            throw new TooManyAttemptsException("Too many class join attempts. Please try again later.");
+        }
+        if (classCode == null || classCode.isBlank()) {
+            throw new ResourceNotFoundException(INVALID_CLASS_CODE_MESSAGE);
+        }
         ClassEntity entity = classRepository.findByClassCode(classCode)
-                .orElseThrow(() -> new ResourceNotFoundException("No class found with code " + classCode));
-        if (entity.getStudentIds().contains(studentId)) {
+                .orElseThrow(() -> new ResourceNotFoundException(INVALID_CLASS_CODE_MESSAGE));
+        Instant now = clock.instant();
+        if (!classRepository.enrollStudent(entity.getId(), studentId, now)) {
             throw new ConflictException("You are already enrolled in this class.");
         }
         entity.getStudentIds().add(studentId);
-        entity.setUpdatedAt(Instant.now());
-        ClassEntity saved = classRepository.save(entity);
-        log.info("Student {} joined class {}", studentId, saved.getId());
-        return new JoinClassResponse("Successfully joined " + saved.getClassName(),
-                ClassMapper.toStudentResponse(saved, teacherName(saved.getTeacherId())));
+        entity.setUpdatedAt(now);
+        log.info("Student {} joined class {}", studentId, entity.getId());
+        return new JoinClassResponse("Successfully joined " + entity.getClassName(),
+                ClassMapper.toStudentResponse(entity, teacherName(entity.getTeacherId())));
     }
 
     public List<StudentClassResponse> listStudentClasses(String studentId) {

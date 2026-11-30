@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isEmail, normalizeEmail } from './validation.js';
+import { isEmail, normalizeEmail, safeHref } from './validation.js';
 
 test('accepts college and generic email addresses', () => {
   assert.equal(isEmail('4MT24CS001@mite.ac.in'), true);
@@ -19,4 +19,14 @@ test('rejects invalid college structures, incorrect college domains, and malform
   assert.equal(isEmail('student@mite.ac.in'), false);
   assert.equal(isEmail('missing-domain'), false);
   assert.equal(isEmail('student@@gmail.com'), false);
+});
+
+test('safeHref allows only http and https URLs', () => {
+  assert.equal(safeHref('https://github.com/octocat'), 'https://github.com/octocat');
+  assert.equal(safeHref('  http://example.com/demo  '), 'http://example.com/demo');
+  assert.equal(safeHref('javascript:alert(1)'), null);
+  assert.equal(safeHref('data:text/html,<script>alert(1)</script>'), null);
+  assert.equal(safeHref('not-a-url'), null);
+  assert.equal(safeHref(''), null);
+  assert.equal(safeHref(null), null);
 });

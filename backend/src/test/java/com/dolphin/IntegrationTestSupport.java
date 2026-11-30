@@ -109,7 +109,11 @@ public abstract class IntegrationTestSupport {
     }
 
     protected void joinClass(Account student, String classCode) throws Exception {
-        mvc.perform(auth(post("/api/classes/join/" + classCode), student))
+        mvc.perform(auth(post("/api/classes/join/" + classCode), student)
+                        .with(request -> {
+                            request.setRemoteAddr("test-" + student.id());
+                            return request;
+                        }))
                 .andExpect(status().isOk());
     }
 

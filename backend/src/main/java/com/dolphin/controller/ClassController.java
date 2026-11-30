@@ -7,6 +7,7 @@ import com.dolphin.dto.classdto.JoinClassResponse;
 import com.dolphin.dto.classdto.UpdateClassRequest;
 import com.dolphin.security.AuthenticatedUser;
 import com.dolphin.service.ClassService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -77,7 +78,8 @@ public class ClassController {
 
     @PostMapping("/join/{classCode}")
     @PreAuthorize("hasRole('STUDENT')")
-    public JoinClassResponse join(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable String classCode) {
-        return classService.joinClass(user.id(), classCode.trim());
+    public JoinClassResponse join(@AuthenticationPrincipal AuthenticatedUser user, @PathVariable String classCode,
+                                  HttpServletRequest httpRequest) {
+        return classService.joinClass(user.id(), classCode.trim(), httpRequest.getRemoteAddr());
     }
 }

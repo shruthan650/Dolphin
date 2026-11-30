@@ -3,6 +3,7 @@ import Button from '../common/Button';
 import Icon from '../common/Icon';
 import { formatDate } from '../../utils/format';
 import { sortStrings } from '../../utils/sort';
+import { safeHref } from '../../utils/validation';
 
 /**
  * Project summary. Pass onEdit/onDelete for owner actions, viewTo for a details link. classLabel names the class the
@@ -10,6 +11,8 @@ import { sortStrings } from '../../utils/sort';
  */
 export default function ProjectCard({ project, viewTo, onEdit, onDelete, showOwner = false, classLabel }) {
   const cls = classLabel ?? project.className;
+  const githubHref = safeHref(project.githubUrl);
+  const liveHref = safeHref(project.liveUrl);
   return (
     <article className="project-card">
       <div className="project-card-head">
@@ -37,17 +40,17 @@ export default function ProjectCard({ project, viewTo, onEdit, onDelete, showOwn
       )}
       <div className="project-card-foot">
         <div className="project-links">
-          {project.githubUrl && (
-            <a href={project.githubUrl} target="_blank" rel="noopener noreferrer">
+          {githubHref && (
+            <a href={githubHref} target="_blank" rel="noopener noreferrer">
               <Icon name="github" size={16} /> Code
             </a>
           )}
-          {project.liveUrl && (
-            <a href={project.liveUrl} target="_blank" rel="noopener noreferrer">
+          {liveHref && (
+            <a href={liveHref} target="_blank" rel="noopener noreferrer">
               <Icon name="external" size={16} /> Live
             </a>
           )}
-          {!project.githubUrl && !project.liveUrl && <span className="muted">No links</span>}
+          {!githubHref && !liveHref && <span className="muted">No links</span>}
         </div>
         {(onEdit || onDelete) && (
           <div className="project-actions">

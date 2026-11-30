@@ -6,6 +6,7 @@ import { formatDate } from '../../utils/format';
 import PaginationControls from '../common/PaginationControls';
 import { usePagination } from '../../hooks/usePagination';
 import { sortByName } from '../../utils/sort';
+import { safeHref } from '../../utils/validation';
 import Table from './Table';
 
 /**
@@ -18,14 +19,16 @@ export default function LeetCodeTable({ entries, showStudent = false, classLabel
       key: 'problemName',
       header: 'Problem',
       width: showStudent ? 21 : 25,
-      render: (e) =>
-        e.problemUrl ? (
-          <a href={e.problemUrl} target="_blank" rel="noopener noreferrer" className="cell-link">
+      render: (e) => {
+        const problemHref = safeHref(e.problemUrl);
+        return problemHref ? (
+          <a href={problemHref} target="_blank" rel="noopener noreferrer" className="cell-link">
             <span className="cell-truncate" title={e.problemName}>{e.problemName}</span> <Icon name="external" size={13} />
           </a>
         ) : (
           <span className="cell-strong cell-truncate" title={e.problemName}>{e.problemName}</span>
-        ),
+        );
+      },
     },
     showStudent && {
       key: 'studentName',

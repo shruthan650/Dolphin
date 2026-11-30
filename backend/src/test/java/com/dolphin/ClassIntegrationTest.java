@@ -27,7 +27,7 @@ class ClassIntegrationTest extends IntegrationTestSupport {
                         "teacherId", "someone-else", "classCode", "DOLPHIN-HACKED")), teacher))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.teacherId").value(teacher.id()))
-                .andExpect(jsonPath("$.classCode", matchesPattern("DOLPHIN-[A-Z0-9]{5}")))
+                .andExpect(jsonPath("$.classCode", matchesPattern("DOLPHIN-[A-Z0-9]{8}")))
                 .andExpect(jsonPath("$.studentCount").value(0));
 
         mvc.perform(auth(get("/api/classes/mine"), teacher))
@@ -80,10 +80,30 @@ class ClassIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    void invalidClassCodeReturns404() throws Exception {
-        mvc.perform(auth(post("/api/classes/join/DOLPHIN-NOPE0"), registerStudent()))
+    void invalidClassCodeReturnsGeneric404() throws Exception {
+        mvc.perform(auth(post("/api/classes/join/DOLPHIN-NOPE0000"), registerStudent()))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(404));
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.message").value("Unable to join class with the provided code"));
+    }
+
+    @Test
+    void invalidClassJoinAttemptsAreRateLimited() throws Exception {
+        Account student = registerStudent();
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(auth(post("/api/classes/join/DOLPHIN-BADCODE" + i), student)
+                            .with(request -> {
+                                request.setRemoteAddr("join-limit-" + student.id());
+                                return request;
+                            }))
+                    .andExpect(status().isNotFound());
+        }
+        mvc.perform(auth(post("/api/classes/join/DOLPHIN-BADCODE99"), student)
+                        .with(request -> {
+                            request.setRemoteAddr("join-limit-" + student.id());
+                            return request;
+                        }))
+                .andExpect(status().isTooManyRequests());
     }
 
     @Test

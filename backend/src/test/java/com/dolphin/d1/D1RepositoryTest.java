@@ -304,6 +304,29 @@ class D1RepositoryTest {
         assertThat(projects.findById(projectB).orElseThrow().getClassId()).isNull();
     }
 
+    @Test
+    void enrollStudentAtomicallyEnrollsAndRejectsDuplicates() {
+        ClassEntity saved = classes.save(cls("DOLPHIN-ENROLL01"));
+        Instant now = Instant.parse("2026-06-01T12:00:00Z");
+
+        assertThat(classes.enrollStudent(saved.getId(), "s1", now)).isTrue();
+        assertThat(classes.enrollStudent(saved.getId(), "s1", now)).isFalse();
+        assertThat(classes.enrollStudent(saved.getId(), "s2", now)).isTrue();
+        assertThat(classes.findById(saved.getId()).orElseThrow().getStudentIds())
+                .containsExactly("s1", "s2");
+    }
+
+    @Test
+    void classJoinRateLimitCountsAtomically() {
+        Instant t0 = Instant.parse("2026-06-01T12:00:00Z");
+        Instant t1 = t0.plus(Duration.ofMinutes(20));
+
+        assertThat(classes.recordClassJoinAttempt("u1", t0, t0.minus(Duration.ofMinutes(15)), 2)).isTrue();
+        assertThat(classes.recordClassJoinAttempt("u1", t0, t0.minus(Duration.ofMinutes(15)), 2)).isTrue();
+        assertThat(classes.recordClassJoinAttempt("u1", t0, t0.minus(Duration.ofMinutes(15)), 2)).isFalse();
+        assertThat(classes.recordClassJoinAttempt("u1", t1, t1.minus(Duration.ofMinutes(15)), 2)).isTrue();
+    }
+
     private static ClassEntity cls(String code, String... studentIds) {
         ClassEntity c = new ClassEntity();
         c.setClassName(code);

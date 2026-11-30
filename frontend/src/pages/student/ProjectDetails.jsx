@@ -15,6 +15,7 @@ import { projectService } from '../../services/projectService';
 import { studentService } from '../../services/studentService';
 import { formatDate } from '../../utils/format';
 import { sortByName } from '../../utils/sort';
+import { safeHref } from '../../utils/validation';
 
 export default function ProjectDetails() {
   const { id } = useParams();
@@ -102,8 +103,8 @@ export default function ProjectDetails() {
             <div>
               <dt>Source code</dt>
               <dd>
-                {data.githubUrl ? (
-                  <a href={data.githubUrl} target="_blank" rel="noopener noreferrer" className="break">
+                {safeHref(data.githubUrl) ? (
+                  <a href={safeHref(data.githubUrl)} target="_blank" rel="noopener noreferrer" className="break">
                     {data.githubUrl}
                   </a>
                 ) : (
@@ -114,8 +115,8 @@ export default function ProjectDetails() {
             <div>
               <dt>Live demo</dt>
               <dd>
-                {data.liveUrl ? (
-                  <a href={data.liveUrl} target="_blank" rel="noopener noreferrer" className="break">
+                {safeHref(data.liveUrl) ? (
+                  <a href={safeHref(data.liveUrl)} target="_blank" rel="noopener noreferrer" className="break">
                     {data.liveUrl}
                   </a>
                 ) : (

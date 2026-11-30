@@ -8,14 +8,13 @@ with a durable `system_state` marker, so deleting the administrator later does n
 Existing non-empty D1 databases are marked initialized during schema setup. Provision a replacement administrator
 through the authenticated admin-management workflow.
 
-## Login throttling
+## Login throttling and account lockout
 
-Login requests use atomic, persistent D1 fixed-window counters for both the client network address and the
-email/network pair. The pair limit avoids account-wide lockout: a failed-login flood from one address does not lock a
-victim out from another address. Keys are HMAC-SHA-256 hashes, not plaintext IP addresses or email/IP pairs. Defaults
-are 120 attempts per IP and 8 attempts per email/IP pair per 15 minutes; the limits and window are configurable with
-`LOGIN_RATE_LIMIT_IP_MAX_ATTEMPTS`, `LOGIN_RATE_LIMIT_ACCOUNT_IP_MAX_ATTEMPTS`, and `LOGIN_RATE_LIMIT_WINDOW`.
-Successful authentication resets the corresponding pair counter.
+Login requests use both atomic, persistent D1 fixed-window counters (for the client network address and the email/network pair) and per-account lockout (`failed_login_attempts`, `locked_until`). Keys for rate-limit counters are HMAC-SHA-256 hashes, not plaintext IP addresses or email/IP pairs. Defaults are 120 attempts per IP and 8 attempts per email/IP pair per 15 minutes (`LOGIN_RATE_LIMIT_IP_MAX_ATTEMPTS`, `LOGIN_RATE_LIMIT_ACCOUNT_IP_MAX_ATTEMPTS`, `LOGIN_RATE_LIMIT_WINDOW`), plus per-account lockout after 5 consecutive wrong passwords for 15 minutes (`LOGIN_LOCKOUT_MAX_ATTEMPTS`, `LOGIN_LOCKOUT_DURATION`). Lockout is checked before password validation and reset on successful authentication.
+
+## Class joining
+
+Class join codes use 8 unambiguous characters generated with `SecureRandom` (`DOLPHIN-XXXXXXXX`, 40 bits of entropy) and are enforced unique in the database; existing 5-character codes remain valid. `POST /api/classes/join/{classCode}` is rate-limited per authenticated student (default 10 attempts per 15 minutes) and per source IP (default 120 attempts per 15 minutes) using persistent D1 fixed-window counters (`CLASS_JOIN_RATE_LIMIT_WINDOW`, `CLASS_JOIN_RATE_LIMIT_USER_MAX_ATTEMPTS`, `CLASS_JOIN_RATE_LIMIT_IP_MAX_ATTEMPTS`), returns a generic failure message for invalid codes, and enrolls students atomically.
 
 The application uses `HttpServletRequest.getRemoteAddr()` and does not trust `X-Forwarded-For` or other forwarded
 headers. Until trusted proxy addresses are explicitly configured, deployments behind a shared proxy may see requests

@@ -10,6 +10,7 @@ import LeetCodeStreakCard from '../../components/cards/LeetCodeStreakCard';
 import { useApi } from '../../hooks/useApi';
 import { studentService } from '../../services/studentService';
 import { formatDate, initials } from '../../utils/format';
+import { safeHref } from '../../utils/validation';
 
 export default function PublicStudentProfile() {
   const { profileId } = useParams();
@@ -72,11 +73,11 @@ export default function PublicStudentProfile() {
                   </div>
                 )}
                 <div className="public-project-links">
-                  {project.githubUrl && (
-                    <Button variant="outline" size="sm" href={project.githubUrl} icon="external">GitHub</Button>
+                  {safeHref(project.githubUrl) && (
+                    <Button variant="outline" size="sm" href={safeHref(project.githubUrl)} icon="external">GitHub</Button>
                   )}
-                  {project.liveUrl && (
-                    <Button variant="outline" size="sm" href={project.liveUrl} icon="external">Live project</Button>
+                  {safeHref(project.liveUrl) && (
+                    <Button variant="outline" size="sm" href={safeHref(project.liveUrl)} icon="external">Live project</Button>
                   )}
                 </div>
               </article>

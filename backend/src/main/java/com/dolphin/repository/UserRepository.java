@@ -59,7 +59,7 @@ public interface UserRepository {
      */
     Optional<LoginAttemptState> recordFailedLogin(String userId, Instant now, int maxAttempts, Instant lockUntil);
 
-    /** Clears legacy per-account lockout state; new login throttling uses the shared login-rate-limit store. */
+    /** Resets per-account failed login attempts and lockout state after successful authentication. */
     boolean resetFailedLogins(String userId, Instant now);
 
     /** Lockout state after a failed login. lockedUntil is null unless this attempt locked the account. */

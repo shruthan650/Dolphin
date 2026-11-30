@@ -34,6 +34,13 @@ CREATE TABLE IF NOT EXISTS login_rate_limits (
     PRIMARY KEY (key_hash, window_start)
 );
 
+CREATE TABLE IF NOT EXISTS class_join_rate_limits (
+    key_hash    TEXT NOT NULL,
+    window_start INTEGER NOT NULL,
+    attempts    INTEGER NOT NULL,
+    PRIMARY KEY (key_hash, window_start)
+);
+
 CREATE TABLE IF NOT EXISTS classes (
     id         TEXT PRIMARY KEY,
     class_name TEXT NOT NULL,
