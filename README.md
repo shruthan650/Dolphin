@@ -87,10 +87,13 @@ Security is enforced on the backend:
   teacher`, teacher may only read students enrolled in one of their classes). Violations return **403**.
 * Owner IDs (`ownerId`, `studentId`, `teacherId`) are **never** accepted from the client; they come from the JWT.
 * Passwords are hashed with **BCrypt**; deactivated accounts are rejected on every request.
-* **Login lockout** — 3 consecutive wrong passwords lock the account for 10 minutes (HTTP 429, even with the right
-  password); it unlocks by itself and a successful login resets the count. The counter and lock are stored in D1 and
-  updated with single atomic statements, so restarts, several instances or parallel requests cannot bypass it. Login
-  failures never reveal whether an email exists.
+* **Login lockout & throttling** — 5 consecutive wrong passwords lock the account for 15 minutes (configurable
+  via `LOGIN_LOCKOUT_MAX_ATTEMPTS` and `LOGIN_LOCKOUT_DURATION`; rejected with HTTP 401 `Invalid email or password`,
+  even with the right password), complementing persistent IP and email/IP fixed-window rate limits (HTTP 429).
+  Counters and locks are stored in D1 and updated atomically, so restarts, multiple instances, or parallel requests
+  cannot bypass them. Login failures never reveal whether an email exists or is locked.
+* **Class-join protection** — generated class codes use 8 unambiguous `SecureRandom` characters (`DOLPHIN-XXXXXXXX`),
+  join attempts are rate-limited per student and IP in D1 (HTTP 429), and invalid codes return a generic 404.
 * Changing the password or email revokes every older token (a `ver` claim checked against `users.token_version`);
   the response carries a new token for the current session.
 
@@ -125,7 +128,10 @@ Optional environment variables:
 |---|---|---|
 | `JWT_SECRET` | — (required) | HMAC key for signing tokens |
 | `JWT_EXPIRATION` | `86400000` | Token lifetime in ms (24 h) |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated allowed frontend origins |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` | Comma-separated exact allowed frontend origins (no wildcards) |
+| `LOGIN_LOCKOUT_MAX_ATTEMPTS` | `5` | Consecutive wrong passwords before account lockout |
+| `LOGIN_LOCKOUT_DURATION` | `15m` | Account lockout duration |
+| `CLASS_JOIN_RATE_LIMIT_USER_MAX_ATTEMPTS` | `10` | Max class-join attempts per student per window |
 | `ADMIN_EMAIL` | `admin@dolphin.com` | Development admin email |
 | `ADMIN_PASSWORD` | `Admin@12345` | Development admin password |
 
@@ -195,8 +201,8 @@ committed — on Render the same values are entered as environment variables.
 
 ### 3. Connect them
 
-On Render, set `CORS_ALLOWED_ORIGINS` to your Vercel URL(s), e.g.
-`https://dolphin.vercel.app,https://dolphin-*.vercel.app` (the wildcard covers preview deployments), and save —
+On Render, set `CORS_ALLOWED_ORIGINS` to your exact Vercel URL(s), e.g.
+`https://dolphin.vercel.app` (comma-separated if multiple; wildcard patterns are rejected), and save —
 Render redeploys automatically.
 
 ### Notes
@@ -241,8 +247,8 @@ All endpoints are under `/api`. Protected endpoints require `Authorization: Bear
 | POST | `/auth/register` | Public | Student self-registration `{name, email, password, confirmPassword, githubUrl, leetCodeUrl}` → same as login (201). Both profile URLs are required (`https://github.com/<user>`, `https://leetcode.com/u/<user>`) |
 | GET | `/auth/me` | Any signed-in user | Current user profile |
 
-Login answers 401 `Invalid email or password` for an unknown email or wrong password, and 429 `Too many login attempts.
-Please try again later.` while the account is locked.
+Login answers 401 `Invalid email or password` for an unknown email, wrong password, or locked account, and 429
+`Invalid email or password` when IP or account/IP rate limits are exceeded.
 
 ### Own account (any role)
 
@@ -277,7 +283,7 @@ Please try again later.` while the account is locked.
 | PUT | `/classes/{id}` | TEACHER (owner) | Update class |
 | DELETE | `/classes/{id}` | TEACHER (owner) | Delete class; students' work of it becomes unassigned (204) |
 | DELETE | `/classes/{id}/students/{studentId}` | TEACHER (owner) | Remove student and their data of this class (204) |
-| POST | `/classes/join/{classCode}` | STUDENT | Join (404 unknown code, 409 already joined) |
+| POST | `/classes/join/{classCode}` | STUDENT | Join (404 generic invalid code, 409 already joined, 429 rate-limited) |
 
 ### Teacher (`TEACHER`)
 
