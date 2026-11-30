@@ -16,10 +16,13 @@ Login requests use both atomic, persistent D1 fixed-window counters (for the cli
 
 Class join codes use 8 unambiguous characters generated with `SecureRandom` (`DOLPHIN-XXXXXXXX`, 40 bits of entropy) and are enforced unique in the database; existing 5-character codes remain valid. `POST /api/classes/join/{classCode}` is rate-limited per authenticated student (default 10 attempts per 15 minutes) and per source IP (default 120 attempts per 15 minutes) using persistent D1 fixed-window counters (`CLASS_JOIN_RATE_LIMIT_WINDOW`, `CLASS_JOIN_RATE_LIMIT_USER_MAX_ATTEMPTS`, `CLASS_JOIN_RATE_LIMIT_IP_MAX_ATTEMPTS`), returns a generic failure message for invalid codes, and enrolls students atomically.
 
-The application uses `HttpServletRequest.getRemoteAddr()` and does not trust `X-Forwarded-For` or other forwarded
-headers. Until trusted proxy addresses are explicitly configured, deployments behind a shared proxy may see requests
-under the proxy address and therefore share the IP-wide limit. Consider that operational constraint when setting the
-IP limit; do not enable forwarded headers without restricting trust to known proxy CIDRs.
+The application uses `HttpServletRequest.getRemoteAddr()` and does not trust `X-Forwarded-For` or `Forwarded` headers
+(`server.forward-headers-strategy` is left at `none`). Direct clients therefore cannot spoof their IP address to bypass
+login or class-join rate limits. Behind a reverse proxy such as Render, `getRemoteAddr()` sees the proxy's internal IP
+unless forwarded-header processing is explicitly enabled and restricted to verified proxy CIDRs (e.g.,
+`server.forward-headers-strategy=native` with `server.tomcat.remoteip.internal-proxies` matching Render's proxy IPs).
+Render's live proxy topology and exact internal proxy CIDRs are **unverified** from this repository and must be checked
+in the hosting dashboard before enabling forwarded-header trust.
 
 Login failures for unknown, inactive, wrong-password, and throttled accounts use a generic message. Public
 registration still returns a conflict for a duplicate email to preserve the existing API contract; this allows

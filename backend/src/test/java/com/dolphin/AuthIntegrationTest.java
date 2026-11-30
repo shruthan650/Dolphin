@@ -244,4 +244,23 @@ class AuthIntegrationTest extends IntegrationTestSupport {
                         "githubUrl", GITHUB_URL, "leetCodeUrl", LEETCODE_URL)), createTeacher()))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void registrationIgnoresClientSuppliedRoleAndAlwaysCreatesStudent() throws Exception {
+        MvcResult result = mvc.perform(withJson(post("/api/auth/register"), Map.of(
+                        "name", "Escalation Test",
+                        "email", uniqueEmail("role-check"),
+                        "password", PASSWORD,
+                        "confirmPassword", PASSWORD,
+                        "githubUrl", GITHUB_URL,
+                        "leetCodeUrl", LEETCODE_URL,
+                        "role", "ADMIN")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.role").value("STUDENT"))
+                .andReturn();
+
+        String token = read(result).get("token").asText();
+        mvc.perform(get("/api/admin/dashboard").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+    }
 }

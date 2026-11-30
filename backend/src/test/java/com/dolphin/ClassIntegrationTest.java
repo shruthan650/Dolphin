@@ -165,4 +165,27 @@ class ClassIntegrationTest extends IntegrationTestSupport {
         mvc.perform(auth(get("/api/classes/" + classId), teacher))
                 .andExpect(jsonPath("$.students", hasSize(0)));
     }
+
+    @Test
+    void spoofedForwardedHeadersCannotBypassClassJoinRateLimit() throws Exception {
+        Account student = registerStudent();
+        for (int i = 0; i < 10; i++) {
+            mvc.perform(auth(post("/api/classes/join/DOLPHIN-SPOOF" + i), student)
+                            .header("X-Forwarded-For", "198.51.100." + i)
+                            .header("Forwarded", "for=198.51.100." + i)
+                            .with(request -> {
+                                request.setRemoteAddr("direct-join-ip");
+                                return request;
+                            }))
+                    .andExpect(status().isNotFound());
+        }
+        mvc.perform(auth(post("/api/classes/join/DOLPHIN-SPOOF99"), student)
+                        .header("X-Forwarded-For", "203.0.113.99")
+                        .header("Forwarded", "for=203.0.113.99")
+                        .with(request -> {
+                            request.setRemoteAddr("direct-join-ip");
+                            return request;
+                        }))
+                .andExpect(status().isTooManyRequests());
+    }
 }

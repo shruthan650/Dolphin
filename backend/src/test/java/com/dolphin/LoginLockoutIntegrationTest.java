@@ -196,4 +196,27 @@ class LoginLockoutIntegrationTest extends IntegrationTestSupport {
         clock.advance(Duration.ofMinutes(15));
         attempt(email, WRONG).andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void spoofedForwardedHeadersCannotBypassLoginRateLimit() throws Exception {
+        String email = uniqueEmail("spoof-login");
+        for (int i = 0; i < ACCOUNT_IP_LIMIT; i++) {
+            mvc.perform(withJson(post("/api/auth/login"), Map.of("email", email, "password", WRONG))
+                            .header("X-Forwarded-For", "198.51.100." + i)
+                            .header("Forwarded", "for=198.51.100." + i)
+                            .with(request -> {
+                                request.setRemoteAddr("direct-client-ip");
+                                return request;
+                            }))
+                    .andExpect(status().isUnauthorized());
+        }
+        mvc.perform(withJson(post("/api/auth/login"), Map.of("email", email, "password", WRONG))
+                        .header("X-Forwarded-For", "203.0.113.99")
+                        .header("Forwarded", "for=203.0.113.99")
+                        .with(request -> {
+                            request.setRemoteAddr("direct-client-ip");
+                            return request;
+                        }))
+                .andExpect(status().isTooManyRequests());
+    }
 }
