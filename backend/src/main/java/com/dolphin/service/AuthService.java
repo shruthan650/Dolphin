@@ -103,7 +103,7 @@ public class AuthService {
     /** Public self-registration; always creates a STUDENT. */
     public LoginResponse registerStudent(RegisterStudentRequest request) {
         User student = createUser(request.name(), request.email(), request.password(), request.confirmPassword(),
-                Role.STUDENT, user -> applyProfileLinks(user, request.githubUrl(), request.leetCodeUrl()));
+                Role.STUDENT, true, user -> applyProfileLinks(user, request.githubUrl(), request.leetCodeUrl()));
         log.info("Student account created: {}", student.getId());
         return toLoginResponse(student);
     }
@@ -127,12 +127,12 @@ public class AuthService {
 
     /** Shared by student registration and admin teacher creation. */
     User createUser(String name, String email, String password, String confirmPassword, Role role) {
-        return createUser(name, email, password, confirmPassword, role, user -> {
+        return createUser(name, email, password, confirmPassword, role, false, user -> {
         });
     }
 
     private User createUser(String name, String email, String password, String confirmPassword, Role role,
-            Consumer<User> customizer) {
+            boolean publicRegistration, Consumer<User> customizer) {
         if (!password.equals(confirmPassword)) {
             throw new BadRequestException("Passwords do not match");
         }
@@ -141,6 +141,10 @@ public class AuthService {
         }
         String normalizedEmail = EmailAddress.normalize(email);
         if (userRepository.existsByEmail(normalizedEmail)) {
+            if (publicRegistration) {
+                passwordEncoder.matches(password, dummyHash);
+                throw new ConflictException("Unable to complete registration with the provided details");
+            }
             throw new ConflictException("An account with this email already exists");
         }
         Instant now = Instant.now();

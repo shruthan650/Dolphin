@@ -83,7 +83,9 @@ class AuthIntegrationTest extends IntegrationTestSupport {
 
         Map<String, Object> duplicate = new java.util.HashMap<>(registration);
         duplicate.put("email", email.toUpperCase());
-        mvc.perform(withJson(post("/api/auth/register"), duplicate)).andExpect(status().isConflict());
+        mvc.perform(withJson(post("/api/auth/register"), duplicate))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Unable to complete registration with the provided details"));
     }
 
     @Test
@@ -262,5 +264,17 @@ class AuthIntegrationTest extends IntegrationTestSupport {
         String token = read(result).get("token").asText();
         mvc.perform(get("/api/admin/dashboard").header("Authorization", "Bearer " + token))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void disallowedCorsOriginIsRejectedAndSecurityHeadersArePresent() throws Exception {
+        mvc.perform(get("/api/health").header("Origin", "https://attacker.example"))
+                .andExpect(status().isForbidden())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .doesNotExist("Access-Control-Allow-Origin"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("X-Content-Type-Options", "nosniff"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string("X-Frame-Options", "DENY"));
     }
 }
